@@ -1,4 +1,5 @@
 linkify-it-py==2.2.0
+pandas
 markdown-it-py==4.3.0
 mdit-py-plugins==0.7.0
 mdurl==0.1.2
