@@ -1,5 +1,5 @@
 from app import ProjectApp
-from converters.youtube import convert_youtube
+from converters import *
 
 if __name__ == "__main__":
     app = ProjectApp()
