@@ -1,0 +1,185 @@
+"""Converters for Instagram likes JSON exports."""
+
+import json
+import re
+from typing import Any, Iterable
+
+import pandas as pd
+
+
+POST_ID_RE = re.compile(r"/(?:p|reel|tv|reels)/([^/?#]+)")
+
+
+def _clean_text(value: Any) -> str:
+    """Return a clean string and repair common mojibake in export text."""
+    if value is None:
+        return ""
+    text = str(value)
+    try:
+        text = text.encode("latin-1").decode("utf-8")
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        pass
+    return text
+
+
+def _flatten_label_values(values: Iterable[dict[str, Any]], title: str | None = None) -> list[str]:
+    """Flatten nested label/value objects and remove duplicate values."""
+    result: list[str] = []
+
+    def visit(node: Any) -> None:
+        if isinstance(node, dict):
+            label = _clean_text(node.get("label")).strip()
+            value = _clean_text(node.get("value")).strip()
+            node_title = _clean_text(node.get("title")).strip()
+            if value and (title is None or label.lower() in {
+                title.lower(),
+                "name",
+                "username",
+                "url",
+            } or node_title):
+                result.append(value)
+            for key, child in node.items():
+                if key not in {"label", "value", "title", "href"}:
+                    visit(child)
+        elif isinstance(node, list):
+            for child in node:
+                visit(child)
+
+    visit(list(values))
+    return list(dict.fromkeys(item for item in result if item))
+
+
+def _find_nested_values(container: Any, labels: set[str]) -> list[str]:
+    """Find values by label anywhere inside a nested export structure."""
+    found: list[str] = []
+
+    def visit(node: Any) -> None:
+        if isinstance(node, dict):
+            label = _clean_text(node.get("label")).strip().lower()
+            if label in labels:
+                value = _clean_text(node.get("value")).strip()
+                if value:
+                    found.append(value)
+            for child in node.values():
+                visit(child)
+        elif isinstance(node, list):
+            for child in node:
+                visit(child)
+
+    visit(container)
+    return list(dict.fromkeys(found))
+
+
+def _unwrap_records(data: Any) -> list[dict[str, Any]]:
+    """Support both raw record lists and wrappers used by older exports."""
+    if isinstance(data, list):
+        return [item for item in data if isinstance(item, dict)]
+    if isinstance(data, dict):
+        if "timestamp" in data or "label_values" in data:
+            return [data]
+        for key in ("likes", "posts", "media_likes", "instagram_likes", "data"):
+            value = data.get(key)
+            if isinstance(value, list):
+                return [item for item in value if isinstance(item, dict)]
+    return []
+
+
+def convert_instagram(file_path: str) -> pd.DataFrame:
+    """Convert an Instagram likes JSON export to a pandas DataFrame."""
+    with open(file_path, "r", encoding="utf-8") as instagram_file:
+        data = json.load(instagram_file)
+
+    records = []
+    for record in _unwrap_records(data):
+        label_values = record.get("label_values", [])
+        if not isinstance(label_values, list):
+            label_values = []
+
+        url_values = _find_nested_values(
+            [
+                item
+                for item in label_values
+                if isinstance(item, dict) and item.get("label") == "URL"
+            ],
+            {"url"},
+        )
+        url = url_values[0] if url_values else ""
+        match = POST_ID_RE.search(url)
+        video_id = match.group(1) if match else ""
+
+        captions = _find_nested_values(label_values, {"caption"})
+        titles = _find_nested_values(label_values, {"title"})
+
+        hashtags = []
+        owner: Any = None
+        brand_partners = []
+        labels = []
+        # Instagram groups owner, hashtag, partner, and caption metadata by title.
+        for item in label_values:
+            if not isinstance(item, dict):
+                continue
+            title = _clean_text(item.get("title")).strip()
+            if title == "Hashtags":
+                nested = item.get("dict", [])
+                hashtags.extend(_find_nested_values(nested, {"name", "value", "username"}))
+                hashtags.extend(_flatten_label_values(nested if isinstance(nested, list) else [nested]))
+            elif title == "Owner":
+                owner = item.get("dict")
+            elif title == "Brand partner":
+                nested = item.get("dict", [])
+                brand_partners.extend(_find_nested_values(nested, {"name", "value", "username"}))
+            elif item.get("label"):
+                labels.append(_clean_text(item.get("value")).strip())
+
+        hashtags = list(dict.fromkeys(tag.lstrip("#") for tag in hashtags if tag))
+        labels = list(dict.fromkeys(item for item in labels if item))
+        author_names = _find_nested_values(owner, {"name"})
+        usernames = _find_nested_values(owner, {"username"})
+        author_urls = _find_nested_values(owner, {"url"})
+        author = author_names[0] if author_names else (usernames[0] if usernames else "")
+
+        timestamp = record.get("timestamp")
+        timestamp_value = pd.NaT
+        # Export timestamps may be seconds or milliseconds depending on the archive.
+        if isinstance(timestamp, (int, float)) and not pd.isna(timestamp):
+            unit = "ms" if abs(timestamp) >= 100000000000 else "s"
+            timestamp_value = pd.to_datetime(timestamp, unit=unit, utc=True, errors="coerce")
+        elif isinstance(timestamp, str):
+            timestamp_value = pd.to_datetime(timestamp, utc=True, errors="coerce")
+
+        media = record.get("media", [])
+        if not isinstance(media, list):
+            media = []
+
+        records.append({
+            "timestamp": timestamp_value,
+            "video id": video_id,
+            "hashtags": hashtags,
+            "labels": labels,
+            "title": _clean_text(titles[0]).strip() if titles else "",
+            "author": _clean_text(author).strip(),
+            "author username": _clean_text(usernames[0]).strip() if usernames else "",
+            "author url": _clean_text(author_urls[0]).strip() if author_urls else "",
+            "caption": _clean_text(captions[0]).strip() if captions else "",
+            "url": _clean_text(url).strip(),
+            "brand partners": brand_partners,
+            "media": media,
+        })
+
+    return pd.DataFrame(
+        records,
+        columns=[
+            "timestamp",
+            "video id",
+            "hashtags",
+            "labels",
+            "title",
+            "author",
+            "author username",
+            "author url",
+            "caption",
+            "url",
+            "brand partners",
+            "media",
+        ],
+    )
