@@ -3,6 +3,7 @@
 import json
 import re
 from typing import Any, Iterable
+from datetime import datetime
 
 import pandas as pd
 
@@ -183,3 +184,26 @@ def convert_instagram(file_path: str) -> pd.DataFrame:
             "media",
         ],
     )
+
+def compile_instagram(frame : pd.DataFrame) -> pd.DataFrame:
+    append_watch_times(frame)
+    return compile 
+
+def append_watch_times(frame : pd.DataFrame):
+    frame.sort_values(by="timestamp")
+    timestamps = frame["timestamp"]
+    size = len(timestamps)
+    watch_times = [0] * size
+
+    for index, stamp in enumerate(timestamps): 
+        if index + 1 == size: continue
+        next = timestamps[index + 1] 
+
+        if not stamp or not next: watch_times[index] = 0; continue
+
+        past : pd.Timedelta = (stamp - next).total_seconds()
+        if past > 10 * 60: continue
+
+        watch_times[index] = past
+
+    frame["watch_time"] = watch_times

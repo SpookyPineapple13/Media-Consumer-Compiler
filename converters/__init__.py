@@ -1,1 +1,2 @@
-import youtube
+from .youtube import *
+from .instagram import *
