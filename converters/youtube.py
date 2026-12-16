@@ -3,6 +3,10 @@ import re
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+import re
+import numpy as np
+from sklearn.feature_extraction.text import TfidfVectorizer, ENGLISH_STOP_WORDS
+
 import pandas as pd
 
 
@@ -125,9 +129,13 @@ def compile_youtube(path: str) -> pd.DataFrame:
         (frame["timestamp"] >= pd.Timestamp("2026-11-01", tz="UTC"))
         & (frame["timestamp"] < pd.Timestamp("2026-12-01", tz="UTC"))
     ].copy()
+
     _append_watch_times(frame)
+    _append_content_tags(frame)
 
     return frame
+
+
 
 def _append_watch_times(frame : pd.DataFrame):
     frame.sort_values(by="timestamp", ignore_index=True)
@@ -147,3 +155,62 @@ def _append_watch_times(frame : pd.DataFrame):
         watch_times[index] = past
 
     frame["watch_time"] = watch_times
+
+def _append_content_tags(frame : pd.DataFrame):
+    titles : list[str] = frame["title"]
+    size : int = len(titles)
+    tags : list[str] = [""] * size
+
+    for index, title in enumerate(titles):
+        tags[index] = get_content_tags(title)
+
+    frame["tags"] = tags
+
+YT_STOP_WORDS = list(ENGLISH_STOP_WORDS.union({
+    "watched", "official", "video", "audio", "music", "lyric", "lyrics",
+    "shorts", "short", "full", "episode", "ep", "ft", "feat", "vs", "hd", "4k"
+}))
+
+def clean_yt_title(title: str) -> str:
+    if not title or not isinstance(title, str):
+        return ""
+    # Strip Takeout's "Watched " prefix and ignore raw URLs (deleted videos)
+    title = re.sub(r"^Watched\s+", "", title.strip(), flags=re.IGNORECASE)
+    if title.startswith("http"):
+        return ""
+    # Remove bracketed noise like [Official Video] or (Full Episode)
+    title = re.sub(r"[\[\(].*?[\]\)]", " ", title)
+    title = title.replace("#", "")
+    return title.strip()
+
+def get_content_tags(titles: list[str] | str, top_n: int = 3) -> str:
+    if isinstance(titles, str):
+        titles = [titles]
+
+    cleaned = [clean_yt_title(t) for t in titles if t and isinstance(t, str)]
+    cleaned = [t for t in cleaned if t]
+
+    if not cleaned:
+        return ""
+
+    configs = [
+        {"stop_words": YT_STOP_WORDS, "min_df": 2, "max_df": 0.85, "token_pattern": r"(?u)\b\w{3,}\b"},
+        {"stop_words": YT_STOP_WORDS, "min_df": 1, "max_df": 1.0,  "token_pattern": r"(?u)\b\w{2,}\b"},
+        {"stop_words": None,          "min_df": 1, "max_df": 1.0,  "token_pattern": r"(?u)\b\w+\b"},
+    ]
+
+    for cfg in configs:
+        try:
+            vectorizer = TfidfVectorizer(ngram_range=(1, 2), **cfg)
+            tfidf_matrix = vectorizer.fit_transform(cleaned)
+
+            feature_names = np.array(vectorizer.get_feature_names_out())
+            total_scores = np.asarray(tfidf_matrix.sum(axis=0)).ravel()
+            top_indices = total_scores.argsort()[::-1][:top_n]
+
+            tags = [str(feature_names[i]) for i in top_indices]
+            return ", ".join(tags)
+        except ValueError:
+            continue
+
+    return ""

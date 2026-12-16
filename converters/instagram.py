@@ -1,12 +1,12 @@
-"""Converters for Instagram likes JSON exports."""
-
 import json
 import re
 from typing import Any, Iterable
 from datetime import datetime
 from pathlib import Path
+from sklearn.feature_extraction.text import TfidfVectorizer
 
 import pandas as pd
+import numpy as np
 
 
 POST_ID_RE = re.compile(r"/(?:p|reel|tv|reels)/([^/?#]+)")
@@ -194,9 +194,13 @@ def compile_instagram(path : str) -> pd.DataFrame:
         (frame["timestamp"] >= pd.Timestamp("2026-11-01", tz="UTC"))
         & (frame["timestamp"] < pd.Timestamp("2026-12-01", tz="UTC"))
     ].copy()
+
     _append_watch_times(frame)
+    _append_content_tags(frame)
 
     return frame 
+
+
 
 def _append_watch_times(frame : pd.DataFrame):
     frame.sort_values(by="timestamp")
@@ -216,3 +220,59 @@ def _append_watch_times(frame : pd.DataFrame):
         watch_times[index] = past
 
     frame["watch_time"] = watch_times
+
+def _append_content_tags(frame : pd.DataFrame):
+    captions = frame["caption"]
+    size = len(captions)
+    tags : list[str] = [""] * size
+
+    for index, caption in enumerate(captions):
+        tags[index] = get_content_tags(caption)
+
+    frame["tags"] = tags
+
+
+def clean_caption(text: str) -> str:
+    if not text or not isinstance(text, str):
+        return ""
+    try:
+        text = text.encode("latin1").decode("utf-8")
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        pass
+
+    text = re.sub(r"http\S+|www\S+", "", text)
+    text = re.sub(r"@[\w.]+", "", text)
+    text = text.replace("#", "")
+    return text.strip()
+
+def get_content_tags(captions: list[str] | str, top_n: int = 5) -> str:
+    if isinstance(captions, str):
+        captions = [captions]
+
+    cleaned = [clean_caption(c) for c in captions if c and isinstance(c, str)]
+    cleaned = [c for c in cleaned if c]
+
+    if not cleaned:
+        return ""
+
+    configs = [
+        {"stop_words": "english", "min_df": 2, "max_df": 0.85, "token_pattern": r"(?u)\b\w{3,}\b"},
+        {"stop_words": "english", "min_df": 1, "max_df": 1.0,  "token_pattern": r"(?u)\b\w{2,}\b"},
+        {"stop_words": None,      "min_df": 1, "max_df": 1.0,  "token_pattern": r"(?u)\b\w+\b"},
+    ]
+
+    for cfg in configs:
+        try:
+            vectorizer = TfidfVectorizer(ngram_range=(1, 2), **cfg)
+            tfidf_matrix = vectorizer.fit_transform(cleaned)
+
+            feature_names = np.array(vectorizer.get_feature_names_out())
+            total_scores = np.asarray(tfidf_matrix.sum(axis=0)).ravel()
+            top_indices = total_scores.argsort()[::-1][:top_n]
+
+            tags = [str(feature_names[i]) for i in top_indices]
+            return ", ".join(tags)
+        except ValueError:
+            continue
+
+    return ""

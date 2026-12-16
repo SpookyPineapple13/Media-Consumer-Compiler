@@ -1,6 +1,7 @@
 from pandas import DataFrame
 from pathlib import Path
 from .platform_profile import PlatformProfile
+from collections import Counter
 
 class Person:
     def __init__(self, response):
@@ -16,6 +17,7 @@ class Person:
 
         self.profiles : list[PlatformProfile] = self._get_profiles()
         self.average_watch_time = self._get_average_watch_time()
+        self.frequent_tags = self._get_top_tags()
 
     def _get_profiles(self):
         profiles : list[PlatformProfile] = []
@@ -36,6 +38,21 @@ class Person:
             sum += profile.av_watch_time()
 
         return sum / size
+
+    def _get_top_tags(self):
+        if not self.profiles: return None
+
+        all_tags : list[str] = []
+        for profile in self.profiles:
+            for tag in profile.get_frequent_tags(): # add tag counts accordingly
+                all_tags.append(tag)
+
+        # recount most frequent tags
+        counter = Counter(all_tags)
+        freq_tags = counter.most_common(10)
+
+        return freq_tags
+
 
     def _data_exists(self, email) -> bool:
         path1 = Path(f"data/youtube_{email}.json")

@@ -31,3 +31,4 @@ if __name__ == "__main__":
     for peep in people:
         print(peep.email)
         print(peep.average_watch_time)
+        print(peep.frequent_tags)

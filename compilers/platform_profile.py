@@ -1,5 +1,6 @@
-from pandas import DataFrame, read_csv
+from pandas import DataFrame, read_csv, Series
 from converters import *
+from collections import Counter
 
 class PlatformProfile:
     def __init__(self, email : str, platform : str):
@@ -30,4 +31,17 @@ class PlatformProfile:
         frame : DataFrame = self.frame[self.frame["watch_time"] != 0] 
         sum = frame["watch_time"].sum()
         return sum / self.videos
+
+    def get_frequent_tags(self, top_n: int = 10) -> list[str]:
+        """Extracts the top N most frequent comma-separated tags from self.frame['tags']."""
+        counts = Counter(
+            tag.strip()
+            for row in self.frame["tags"].dropna().astype(str)
+            for tag in row.split(",")
+            if tag.strip()
+        )
+
+        return [tag for tag, _ in counts.most_common(top_n)]
+
+
 
