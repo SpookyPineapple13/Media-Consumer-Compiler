@@ -8,8 +8,10 @@ from textual.containers import Vertical
 from textual.worker import Worker, WorkerState
 from textual.widgets import (
     Button,
+    Collapsible,
     Footer,
     Header,
+    Markdown,
     RichLog,
     Select,
     Static,
@@ -17,8 +19,19 @@ from textual.widgets import (
     TabPane,
 )
 
+# Edit these Markdown blocks to customize the in-app documentation.
+STATISTICS_PRODUCTION_MARKDOWN = """## Production
+
+Add production documentation here.
+"""
+
+ALL_DATA_DOCUMENTATION_MARKDOWN = """## All Data Notes
+
+Add aggregate-data documentation here.
+"""
+
 if TYPE_CHECKING:
-    from compilers import Person
+    from compilers import AllData, Person
 
 
 class ProjectApp(App):
@@ -46,12 +59,27 @@ class ProjectApp(App):
         height: 1fr;
         margin-top: 1;
     }
+
+    #all-data-content {
+        height: 1fr;
+        padding: 1 2;
+    }
+
+    #all-data-output {
+        height: 1fr;
+    }
     """
 
-    def __init__(self, load_people: Callable[[], list[Person]]) -> None:
+    def __init__(
+        self,
+        load_people: Callable[[], list[Person]],
+        load_all: Callable[[list[Person]], AllData],
+    ) -> None:
         super().__init__()
         self._load_people = load_people
+        self._load_all = load_all
         self._people: list[Person] = []
+        self._all_data: AllData | None = None
         self._loading = False
 
     def compose(self) -> ComposeResult:
@@ -70,7 +98,23 @@ class ProjectApp(App):
                         id="person-select",
                         disabled=True,
                     )
+                    yield Markdown(
+                        STATISTICS_PRODUCTION_MARKDOWN,
+                        id="statistics-production-documentation",
+                    )
                     yield Static("Person statistics will appear here.", id="statistics-output")
+            with TabPane("All Data", id="all-data"):
+                with Vertical(id="all-data-content"):
+                    yield Static("Aggregate data will appear here.", id="all-data-output")
+                    with Collapsible(
+                        title="All Data documentation",
+                        collapsed=True,
+                        id="all-data-documentation-group",
+                    ):
+                        yield Markdown(
+                            ALL_DATA_DOCUMENTATION_MARKDOWN,
+                            id="all-data-documentation",
+                        )
             with TabPane("Other", id="empty"):
                 pass
         yield Footer()
@@ -87,7 +131,7 @@ class ProjectApp(App):
         self.query_one("#person-select", Select).disabled = True
         self.query_one("#terminal", RichLog).write("Loading source data and creating people...")
         self.run_worker(
-            self._load_people,
+            self._load_data,
             name="person_creation",
             thread=True,
             exclusive=True,
@@ -107,12 +151,13 @@ class ProjectApp(App):
 
         terminal = self.query_one("#terminal", RichLog)
         if event.state is WorkerState.SUCCESS:
-            self._people = event.worker.result
+            self._people, self._all_data = event.worker.result
             select = self.query_one("#person-select", Select)
             select.set_options(
                 [(person.email, index) for index, person in enumerate(self._people)]
             )
             select.disabled = not self._people
+            self._show_all_data(self._all_data)
             terminal.write(f"Finished creating {len(self._people)} people.")
             self.notify(
                 f"Finished creating {len(self._people)} people.",
@@ -141,6 +186,29 @@ class ProjectApp(App):
         button = self.query_one("#load-data", Button)
         button.label = "Load data"
         button.disabled = bool(self._people)
+
+    def _load_data(self) -> tuple[list[Person], AllData]:
+        people = self._load_people()
+        return people, self._load_all(people)
+
+    def _show_all_data(self, data: AllData) -> None:
+        average_watch_time = data.average_watch_time
+        average_text = (
+            f"{average_watch_time:.2f}"
+            if average_watch_time is not None
+            else "Unavailable"
+        )
+        top_tags = "\n".join(
+            f"{tag}: {count}" for tag, count in (data.top_tags or [])
+        ) or "None"
+        people = "\n".join(person.email for person in data.peeps) or "None"
+
+        self.query_one("#all-data-output", Static).update(
+            f"People: {len(data.peeps)}\n"
+            f"Average watch time: {average_text}\n"
+            f"Top tags:\n{top_tags}\n"
+            f"People list:\n{people}"
+        )
 
     @on(Select.Changed, "#person-select")
     def show_person_statistics(self, event: Select.Changed) -> None:

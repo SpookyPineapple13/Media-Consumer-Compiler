@@ -1,5 +1,5 @@
 from app import ProjectApp
-from compilers import Person
+from compilers import Person, AllData
 
 import pandas as pd
 
@@ -20,12 +20,15 @@ def create_people(responses : pd.DataFrame) -> list[Person]:
 
     return people
 
-
 def load_people() -> list[Person]:
     responses = pd.read_csv("data/responses.csv")
     clean_responses(responses)
     return create_people(responses)
 
+def load_all(peeps : list[Person]) -> AllData:
+    data = AllData(peeps)
+    return data
+
 
 if __name__ == "__main__":
-    ProjectApp(load_people=load_people).run()
+    ProjectApp(load_people=load_people, load_all=load_all).run()
