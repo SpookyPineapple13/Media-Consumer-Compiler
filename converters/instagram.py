@@ -4,6 +4,7 @@ import json
 import re
 from typing import Any, Iterable
 from datetime import datetime
+from pathlib import Path
 
 import pandas as pd
 
@@ -185,11 +186,19 @@ def convert_instagram(file_path: str) -> pd.DataFrame:
         ],
     )
 
-def compile_instagram(frame : pd.DataFrame) -> pd.DataFrame:
-    append_watch_times(frame)
-    return compile 
+def compile_instagram(path : str) -> pd.DataFrame:
+    if not Path(path).exists(): return pd.DataFrame()
 
-def append_watch_times(frame : pd.DataFrame):
+    frame = convert_instagram(path)
+    frame = frame.loc[
+        (frame["timestamp"] >= pd.Timestamp("2026-11-01", tz="UTC"))
+        & (frame["timestamp"] < pd.Timestamp("2026-12-01", tz="UTC"))
+    ].copy()
+    _append_watch_times(frame)
+
+    return frame 
+
+def _append_watch_times(frame : pd.DataFrame):
     frame.sort_values(by="timestamp")
     timestamps = frame["timestamp"]
     size = len(timestamps)
@@ -197,7 +206,7 @@ def append_watch_times(frame : pd.DataFrame):
 
     for index, stamp in enumerate(timestamps): 
         if index + 1 == size: continue
-        next = timestamps[index + 1] 
+        next = timestamps.iloc[index + 1]
 
         if not stamp or not next: watch_times[index] = 0; continue
 

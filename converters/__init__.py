@@ -1,2 +1,2 @@
-from .youtube import *
-from .instagram import *
+import converters.youtube as youac
+import converters.instagram as instac

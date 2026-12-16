@@ -1,5 +1,6 @@
 import json
 import re
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import pandas as pd
@@ -116,5 +117,33 @@ def convert(path: str):
     return df
 
 
-def convert_youtube(path: str):
-    return convert(path)
+def compile_youtube(path: str) -> pd.DataFrame:
+    if not Path(path).exists(): return pd.DataFrame()
+
+    frame = convert(path)
+    frame = frame.loc[
+        (frame["timestamp"] >= pd.Timestamp("2026-11-01", tz="UTC"))
+        & (frame["timestamp"] < pd.Timestamp("2026-12-01", tz="UTC"))
+    ].copy()
+    _append_watch_times(frame)
+
+    return frame
+
+def _append_watch_times(frame : pd.DataFrame):
+    frame.sort_values(by="timestamp", ignore_index=True)
+    timestamps = frame["timestamp"]
+    size = len(timestamps)
+    watch_times = [0] * size
+
+    for index, stamp in enumerate(timestamps): 
+        if index + 1 == size: continue
+        next = timestamps.iloc[index + 1]
+
+        if not stamp or not next: watch_times[index] = 0; continue
+
+        past : pd.Timedelta = (stamp - next).total_seconds()
+        if past > 10 * 60: continue
+
+        watch_times[index] = past
+
+    frame["watch_time"] = watch_times

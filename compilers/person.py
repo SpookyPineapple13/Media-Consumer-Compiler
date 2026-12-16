@@ -1,0 +1,45 @@
+from pandas import DataFrame
+from pathlib import Path
+from .platform_profile import PlatformProfile
+
+class Person:
+    def __init__(self, response):
+        self.valid = True
+
+        if response.consent != "Yes": self.valid = False; return None
+        if not self._data_exists(response.email): self.valid = False; return None
+
+        self.email = response.email
+        self.watch_thresholdd = response.watch_threshold
+        self.join_ts = response.timestamp
+        self.platforms = response.platforms.split(", ")
+
+        self.profiles : list[PlatformProfile] = self._get_profiles()
+        self.average_watch_time = self._get_average_watch_time()
+
+    def _get_profiles(self):
+        profiles : list[PlatformProfile] = []
+
+        for platform in self.platforms:
+            profile = PlatformProfile(self.email, platform)
+            if profile.valid: profiles.append(profile)
+
+        return profiles
+
+    def _get_average_watch_time(self):
+        if not self.profiles: return None
+
+        size : int = len(self.profiles)
+        sum : int = 0
+
+        for profile in self.profiles:
+            sum += profile.av_watch_time()
+
+        return sum / size
+
+    def _data_exists(self, email) -> bool:
+        path1 = Path(f"data/youtube_{email}.json")
+        path2 = Path(f"data/instagram_{email}.json")
+        
+        if not (path1.exists() or path2.exists()): return False
+        else: return True
