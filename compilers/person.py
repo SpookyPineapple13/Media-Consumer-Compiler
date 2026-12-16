@@ -2,6 +2,7 @@ from pandas import DataFrame
 from pathlib import Path
 from .platform_profile import PlatformProfile
 from collections import Counter
+import csv
 
 class Person:
     def __init__(self, response):
@@ -95,3 +96,13 @@ class Person:
         
         if not (path1.exists() or path2.exists()): return False
         else: return True
+
+def make_csv(peeps):
+    dict_list = [vars(u) for u in peeps]
+
+    if dict_list:
+        fieldnames = dict_list[0].keys()
+        with open("users.csv", "w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=fieldnames)
+            writer.writeheader()
+            writer.writerows(dict_list)

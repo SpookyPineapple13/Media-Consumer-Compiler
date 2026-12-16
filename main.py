@@ -1,5 +1,6 @@
 from app import ProjectApp
 from compilers import Person, AllData
+from compilers.person import make_csv
 
 import pandas as pd
 
@@ -27,6 +28,7 @@ def load_people() -> list[Person]:
 
 def load_all(peeps : list[Person]) -> AllData:
     data = AllData(peeps)
+    make_csv(peeps)
     return data
 
 
