@@ -1,67 +1,120 @@
+import json
 import re
+from urllib.parse import parse_qs, urlparse
+
 import pandas as pd
 
-DATE_RE = re.compile(
-    r"^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+"
-    r"\d{1,2},\s+\d{4},\s+\d{1,2}:\d{2}:\d{2}\s+"
-    r"[AP]M(?:\s+\S+)?$",
-    re.IGNORECASE,
-)
 
-# replace all special characters with spaces and remove all spaces 
-def _normalize_line(line: str) -> str:
-    return (
-        line.replace("\u00c2\u00a0", " ")
-        .replace("â€¯", " ")
-        .replace("Â", "")
-        .replace("\u00a0", " ")
-        .replace("\u202f", " ")
-        .replace("\u2009", " ")
-        .strip()
-    )
+_COLUMNS = [
+    "author",
+    "channel_name",
+    "channel_url",
+    "timestamp",
+    "url",
+    "video_id",
+    "title",
+    "is_short",
+]
 
 
-def convert_youtube(file_path: str):
-    with open(file_path, "r", encoding="utf-8") as youtube_file:
-        lines = [_normalize_line(line) for line in youtube_file.readlines()]
+def _clean_title(title):
+    if not isinstance(title, str):
+        return None
+    return re.sub(r"^(Watched|Viewed)\s+", "", title, count=1).strip() or None
 
-    records = []
 
-    for index, line in enumerate(lines):
-        match = re.match(r"^Watched\s+(?!at\b)(.+)$", line, re.IGNORECASE)
-        if not match:
+def _get_url(record):
+    url = record.get("titleUrl")
+    if not isinstance(url, str):
+        return None
+
+    parsed = urlparse(url)
+    if parsed.netloc.endswith("google.com") and parsed.path.endswith("/url"):
+        destination = parse_qs(parsed.query).get("q")
+        if destination:
+            return destination[0]
+    return url
+
+
+def _get_video_id(url):
+    if not isinstance(url, str):
+        return None
+
+    parsed = urlparse(url)
+    if parsed.netloc in ("youtu.be", "www.youtu.be"):
+        return parsed.path.strip("/") or None
+    if "youtube.com" in parsed.netloc:
+        if parsed.path.startswith("/shorts/"):
+            return parsed.path.split("/")[2] or None
+        if parsed.path.startswith("/embed/"):
+            return parsed.path.split("/")[2] or None
+        if parsed.path in ("", "/", "/watch"):
+            return parse_qs(parsed.query).get("v", [None])[0]
+    return None
+
+
+def convert(path: str):
+    """Convert a YouTube Takeout watch-history JSON export to a DataFrame."""
+    with open(path, "r", encoding="utf-8") as file:
+        data = json.load(file)
+
+    if isinstance(data, dict):
+        data = data.get("items", data)
+    if not isinstance(data, list):
+        raise ValueError("YouTube history must contain a JSON list of activity records")
+
+    rows = []
+    for record in data:
+        if not isinstance(record, dict) or record.get("header") != "YouTube":
             continue
 
-        video_name = match.group(1).strip()
-        if not video_name:
+        title = record.get("title")
+        if not isinstance(title, str):
             continue
 
-        author = None
-        timestamp = None
+        details = record.get("details", [])
+        if isinstance(details, list) and any(
+            isinstance(detail, dict)
+            and str(detail.get("name", "")).lower() == "from google ads"
+            for detail in details
+        ):
+            continue
 
-        for next_line in lines[index + 1:index + 5]:
-            if DATE_RE.match(next_line):
-                timestamp = next_line
-                break
+        subtitles = record.get("subtitles", [])
+        if isinstance(subtitles, dict):
+            subtitles = [subtitles]
+        if isinstance(subtitles, list) and subtitles:
+            subtitle = subtitles[0] if isinstance(subtitles[0], dict) else {}
+            author = subtitle.get("name")
+            channel_url = subtitle.get("url")
+        else:
+            author = None
+            channel_url = None
 
-            if (
-                author is None
-                and next_line
-                and not re.match(r"^Watched\s+at\b", next_line, re.IGNORECASE)
-                and next_line != "Products:"
-            ):
-                author = next_line
-
-        records.append(
-            {
-                "timestamp": timestamp,
-                "video name": video_name,
-                "author/channel name": author,
-            }
+        url = _get_url(record)
+        video_id = _get_video_id(url)
+        clean_title = _clean_title(title)
+        is_short = (
+            bool(video_id and isinstance(url, str) and "/shorts/" in url)
+            or bool(clean_title and re.search(r"(?:^|\W)#shorts(?:\W|$)", clean_title, re.I))
         )
 
-    return pd.DataFrame(
-        records,
-        columns=["timestamp", "video name", "author/channel name"],
-    )
+        rows.append({
+            "author": author,
+            "channel_name": author,
+            "channel_url": channel_url,
+            "timestamp": record.get("time"),
+            "url": url,
+            "video_id": video_id,
+            "title": clean_title,
+            "is_short": is_short,
+        })
 
+    df = pd.DataFrame(rows, columns=_COLUMNS)
+    if not df.empty:
+        df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True, errors="coerce")
+    return df
+
+
+def convert_youtube(path: str):
+    return convert(path)
