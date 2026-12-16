@@ -1,1 +1,2 @@
-from .youtube import convert_youtube
+from .youtube import *
+from .instagram import *
