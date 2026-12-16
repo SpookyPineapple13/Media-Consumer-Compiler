@@ -19,8 +19,7 @@ class Person:
         self.average_watch_time = self._get_average_watch_time()
         self.frequent_tags = self._get_top_tags()
         
-
-    def get_shared_tags(self, other : Person):
+    def get_shared_tags(self, other):
         shared_tags = {}
 
         for tag in other.frequent_tags:
@@ -31,7 +30,7 @@ class Person:
 
         return shared_tags
 
-    def get_conditional_probability(self, other : Person):
+    def get_conditional_probability(self, other):
         shared_tags = self.get_shared_tags(other)
 
     def get_total_video_count(self) -> int:
