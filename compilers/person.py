@@ -18,6 +18,42 @@ class Person:
         self.profiles : list[PlatformProfile] = self._get_profiles()
         self.average_watch_time = self._get_average_watch_time()
         self.frequent_tags = self._get_top_tags()
+        
+
+    def get_shared_tags(self, other : Person):
+        shared_tags = {}
+
+        for tag in other.frequent_tags:
+            if tag in self.frequent_tags:
+                if not other.email in shared_tags.keys(): 
+                    shared_tags[other.email] = []
+                shared_tags[other.email].append(tag[0])
+
+        return shared_tags
+
+    def get_conditional_probability(self, other : Person):
+        shared_tags = self.get_shared_tags(other)
+
+    def get_total_video_count(self) -> int:
+        sum : int = 0
+
+        for profile in self.profiles:
+            sum += profile.videos
+
+        return sum
+
+    def get_watch_rate(self):
+        total_watched : int = 0
+        total_vids : int = self.get_total_video_count()
+
+        for profile in self.profiles:
+            total_watched += profile.watch_count
+
+        return total_watched / total_vids
+
+    def _set_watched(self):
+        for profile in self.profiles:
+            profile.append_watched(self.watch_thresholdd)
 
     def _get_profiles(self):
         profiles : list[PlatformProfile] = []

@@ -23,6 +23,7 @@ class PlatformProfile:
 
         self.platform = platform
         self.videos = len(self.frame)
+        self.watch_count : int = 0
 
     def av_watch_time(self):
         """Average the watch time of the dataframe for videos who's watch time can be confirmed"""
@@ -43,5 +44,13 @@ class PlatformProfile:
 
         return [tag for tag, _ in counts.most_common(top_n)]
 
+    def append_watched(self, threshold : int):
+        watched : list = [False] * self.videos
+        watch_count : int = 0
+        for index, vid in enumerate(self.frame.itertuples()):
+            if vid.watch_time > threshold:
+                watched[index] = True
+                watch_count += 1
 
-
+        self.frame["watched"] = watched
+        self.watched = watch_count
