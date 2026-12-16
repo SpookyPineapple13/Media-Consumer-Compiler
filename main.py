@@ -1,8 +1,8 @@
 from app import ProjectApp
-from converters import *
-from compilers import *
+from compilers import Person
 
 import pandas as pd
+
 
 def clean_responses(raw : pd.DataFrame):
     raw.columns = ["timestamp", 
@@ -20,15 +20,12 @@ def create_people(responses : pd.DataFrame) -> list[Person]:
 
     return people
 
-if __name__ == "__main__":
-    app = ProjectApp()
-    #app.run()
 
+def load_people() -> list[Person]:
     responses = pd.read_csv("data/responses.csv")
     clean_responses(responses)
-    people = create_people(responses)
+    return create_people(responses)
 
-    for peep in people:
-        print(peep.email)
-        print(peep.average_watch_time)
-        print(peep.frequent_tags)
+
+if __name__ == "__main__":
+    ProjectApp(load_people=load_people).run()
