@@ -8,6 +8,7 @@ class AllData:
     def __init__(self, peeps : list[Person]):
         self.peeps = peeps
         self.average_watch_time = self._get_average_watch_time()
+        self.average_watch_threshold = self._get_average_watch_threshold()
         self.top_tags = self._get_top_tags()
 
     def _get_average_watch_time(self) -> float:
@@ -18,6 +19,13 @@ class AllData:
             sum += person.average_watch_time
         
         return sum / count
+
+    def _get_average_watch_threshold(self) -> float | None:
+        if not self.peeps:
+            return None
+
+        total = sum(person.watch_thresholdd for person in self.peeps)
+        return total / len(self.peeps)
 
     def _get_top_tags(self) -> list:
         count : int = len(self.peeps)

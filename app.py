@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Callable
+from compilers import GraphRepresentative
 
 from textual import on
 from textual.app import App, ComposeResult
-from textual.containers import Vertical, VerticalScroll
+from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual_image.widget import Image
 from textual.worker import Worker, WorkerState
 from textual.widgets import (
     Button,
@@ -42,13 +44,18 @@ Frequent tags:
 ALL_DATA_DOCUMENTATION_MARKDOWN = """## All Data Notes
 Almost all data is averaged from the averages in the each Person's data objects
 
-**consent** column is ommited? 
+**consent**?   
 Only those who responded "Yes" to data consent are shown. Anyone who did not consent were 
 removed from the data set, and were NOT used in the calculation of average watch time or tag
 frequencies.
 """
 
+OTHER_DOCUMENTATION_MARKDOWN = """## Other Documentation Notes
+
+"""
+
 if TYPE_CHECKING:
+    from PIL.Image import Image as PILImageType
     from pandas import DataFrame
     from compilers import AllData, Person
 
@@ -84,6 +91,23 @@ class ProjectApp(App):
         min-height: 8;
     }
 
+    #person-actions {
+        height: auto;
+    }
+
+    #person-actions Button {
+        width: 1fr;
+        height: auto;
+        min-height: 3;
+    }
+
+    #person-tag-chart-image {
+        width: 60%;
+        height: auto;
+        max-height: 30;
+        margin-bottom: 1;
+    }
+
     #all-data-content {
         height: 1fr;
         padding: 1 2;
@@ -97,21 +121,31 @@ class ProjectApp(App):
         height: 1fr;
         min-height: 8;
     }
+
+    #tag-chart-image {
+        width: 60%;
+        height: auto;
+        max-height: 30;
+        margin-bottom: 1;
+    }
     """
 
     def __init__(
         self,
         load_people: Callable[[], list[Person]],
         load_all: Callable[[list[Person]], AllData],
-        load_responses: Callable
+        load_responses: Callable,
+        grapher : GraphRepresentative
     ) -> None:
         super().__init__()
         self._load_people = load_people
         self._load_all = load_all
         self._load_responses = load_responses
+        self._grapher = grapher
         self._people: list[Person] = []
         self._all_data: AllData | None = None
         self._loading = False
+        self._person_graph_running = False
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -130,11 +164,22 @@ class ProjectApp(App):
                         disabled=True,
                     )
                     yield Static("Person statistics will appear here.", id="statistics-output")
-                    yield Button(
-                        "View selected person's DataFrame",
-                        id="show-person-data",
-                        disabled=True,
+                    with Horizontal(id="person-actions"):
+                        yield Button(
+                            "View selected person's DataFrame",
+                            id="show-person-data",
+                            disabled=True,
+                        )
+                        yield Button(
+                            "View selected person's tag distribution",
+                            id="generate-person-tag-graph",
+                            disabled=True,
+                        )
+                    yield Static(
+                        "Select a person to view their tag distribution.",
+                        id="person-tag-chart-status",
                     )
+                    yield Image(id="person-tag-chart-image")
                     yield DataTable(id="person-data-table", zebra_stripes=True)
                     with Collapsible(
                         title="Person Data documentation",
@@ -146,8 +191,18 @@ class ProjectApp(App):
                             id="statistics-production-documentation",
                         )
             with TabPane("All Data", id="all-data"):
-                with Vertical(id="all-data-content"):
+                with VerticalScroll(id="all-data-content"):
                     yield Static("Aggregate data will appear here.", id="all-data-output")
+                    yield Button(
+                        "Generate tag distribution graph",
+                        id="generate-tag-graph",
+                        disabled=True,
+                    )
+                    yield Static(
+                        "Load data, then generate the tag graph.",
+                        id="tag-chart-status",
+                    )
+                    yield Image(id="tag-chart-image")
                     yield DataTable(id="all-data-table", zebra_stripes=True)
                     with Collapsible(
                         title="All Data documentation",
@@ -159,7 +214,10 @@ class ProjectApp(App):
                             id="all-data-documentation",
                         )
             with TabPane("Other", id="empty"):
-                pass
+                yield Markdown(
+                    OTHER_DOCUMENTATION_MARKDOWN,
+                    id="all-data-documentation"
+                )
         yield Footer()
 
     @on(Button.Pressed, "#load-data")
@@ -183,6 +241,14 @@ class ProjectApp(App):
 
     @on(Worker.StateChanged)
     def handle_person_creation(self, event: Worker.StateChanged) -> None:
+        if event.worker.name == "tag_graph":
+            self.handle_tag_graph(event)
+            return
+
+        if event.worker.name == "person_tag_graph":
+            self.handle_person_tag_graph(event)
+            return
+
         if event.worker.name != "person_creation":
             return
         if event.state not in {
@@ -201,6 +267,8 @@ class ProjectApp(App):
             )
             select.disabled = not self._people
             self.query_one("#show-person-data", Button).disabled = True
+            self.query_one("#generate-person-tag-graph", Button).disabled = True
+            self.query_one("#person-tag-chart-image", Image).image = None
             self.query_one("#person-data-table", DataTable).clear(columns=True)
             self._show_all_data(self._all_data)
             terminal.write(f"Finished creating {len(self._people)} people.")
@@ -232,6 +300,42 @@ class ProjectApp(App):
         button.label = "Load data"
         button.disabled = bool(self._people)
 
+    def handle_tag_graph(self, event: Worker.StateChanged) -> None:
+        if event.state not in {
+            WorkerState.SUCCESS,
+            WorkerState.ERROR,
+            WorkerState.CANCELLED,
+        }:
+            return
+
+        button = self.query_one("#generate-tag-graph", Button)
+        button.disabled = not bool(self._all_data and self._all_data.top_tags)
+        button.label = "Generate tag distribution graph"
+
+        if event.state is WorkerState.SUCCESS:
+            self.query_one("#tag-chart-image", Image).image = event.worker.result
+            self.query_one("#tag-chart-status", Static).update("Tag graph displayed.")
+        elif event.state is WorkerState.ERROR:
+            error = event.worker.error
+            self.query_one("#tag-chart-status", Static).update(
+                f"Graph generation failed: {error!r}"
+            )
+            self.notify(
+                f"Graph generation failed: {error!r}",
+                title="Graph generation failed",
+                severity="error",
+                timeout=10,
+            )
+        else:
+            self.query_one("#tag-chart-status", Static).update(
+                "Graph generation was cancelled."
+            )
+            self.notify(
+                "Graph generation was cancelled.",
+                title="Graph generation cancelled",
+                severity="warning",
+            )
+
     def _load_data(self) -> tuple[list[Person], AllData]:
         people = self._load_people()
         return people, self._load_all(people)
@@ -243,6 +347,12 @@ class ProjectApp(App):
             if average_watch_time is not None
             else "Unavailable"
         )
+        average_watch_threshold = data.average_watch_threshold
+        threshold_text = (
+            f"{average_watch_threshold:.2f}"
+            if average_watch_threshold is not None
+            else "Unavailable"
+        )
         top_tags = "\n".join(
             f"{tag}: {count}" for tag, count in (data.top_tags or [])
         ) or "None"
@@ -251,8 +361,14 @@ class ProjectApp(App):
         self.query_one("#all-data-output", Static).update(
             f"People: {len(data.peeps)}\n"
             f"Average watch time: {average_text}\n"
+            f"Average watch threshold: {threshold_text}\n"
             f"Top tags:\n{top_tags}\n"
             f"People list:\n{people}"
+        )
+        self.query_one("#generate-tag-graph", Button).disabled = not bool(data.top_tags)
+        self.query_one("#tag-chart-image", Image).image = None
+        self.query_one("#tag-chart-status", Static).update(
+            "Load data, then generate the tag graph."
         )
         self._populate_data_table(
             self.query_one("#all-data-table", DataTable),
@@ -276,6 +392,17 @@ class ProjectApp(App):
         for row in frame.itertuples(index=False, name=None):
             table.add_row(*(str(value) if value is not None else "" for value in row))
 
+    def _create_tag_graph(self) -> PILImageType:
+        if self._all_data is None:
+            raise RuntimeError("All Data must be loaded before generating its graph.")
+        return self._grapher.all_graph_tags(self._all_data)
+
+    def _create_person_tag_graph(
+        self, selected_index: int
+    ) -> tuple[int, PILImageType]:
+        person = self._people[selected_index]
+        return selected_index, self._grapher.person_graph_tags(person)
+
     @on(Select.Changed, "#person-select")
     def show_person_statistics(self, event: Select.Changed) -> None:
         if self._loading or not isinstance(event.value, int):
@@ -284,6 +411,15 @@ class ProjectApp(App):
         self.query_one("#show-person-data", Button).disabled = False
         self.query_one("#person-data-table", DataTable).clear(columns=True)
         person = self._people[event.value]
+        self.query_one("#person-tag-chart-image", Image).image = None
+        self.query_one("#generate-person-tag-graph", Button).disabled = (
+            self._person_graph_running or not bool(person.frequent_tags)
+        )
+        self.query_one("#person-tag-chart-status", Static).update(
+            "A tag graph is being generated for the previous selection."
+            if self._person_graph_running
+            else "Generate this person's tag distribution to view it here."
+        )
         average_watch_time = person.average_watch_time
         average_text = (
             f"{average_watch_time:.2f}"
@@ -327,4 +463,102 @@ class ProjectApp(App):
         self._populate_data_table(
             self.query_one("#person-data-table", DataTable),
             self._people[selected].to_dataframe(),
+        )
+
+    @on(Button.Pressed, "#generate-person-tag-graph")
+    def generate_person_tag_graph(self) -> None:
+        if self._loading or self._person_graph_running:
+            return
+
+        selected = self.query_one("#person-select", Select).value
+        if not isinstance(selected, int) or not 0 <= selected < len(self._people):
+            return
+
+        person = self._people[selected]
+        if not person.frequent_tags:
+            return
+
+        self._person_graph_running = True
+        button = self.query_one("#generate-person-tag-graph", Button)
+        button.disabled = True
+        button.label = "Generating tag distribution..."
+        self.query_one("#person-tag-chart-image", Image).image = None
+        self.query_one("#person-tag-chart-status", Static).update(
+            f"Generating tag distribution for {person.email}..."
+        )
+        self.run_worker(
+            self._create_person_tag_graph,
+            selected,
+            name="person_tag_graph",
+            group="person_tag_graph",
+            thread=True,
+            exclusive=True,
+            exit_on_error=False,
+        )
+
+    def handle_person_tag_graph(self, event: Worker.StateChanged) -> None:
+        if event.state not in {
+            WorkerState.SUCCESS,
+            WorkerState.ERROR,
+            WorkerState.CANCELLED,
+        }:
+            return
+
+        self._person_graph_running = False
+        button = self.query_one("#generate-person-tag-graph", Button)
+        button.label = "View selected person's tag distribution"
+        selected = self.query_one("#person-select", Select).value
+        button.disabled = (
+            not isinstance(selected, int)
+            or not 0 <= selected < len(self._people)
+            or not bool(self._people[selected].frequent_tags)
+        )
+
+        if event.state is WorkerState.SUCCESS:
+            selected_index, image = event.worker.result
+            if selected != selected_index:
+                self.query_one("#person-tag-chart-status", Static).update(
+                    "Selection changed while generating. Generate the current person's graph."
+                )
+                return
+            self.query_one("#person-tag-chart-image", Image).image = image
+            self.query_one("#person-tag-chart-status", Static).update(
+                f"Tag distribution for {self._people[selected_index].email}."
+            )
+        elif event.state is WorkerState.ERROR:
+            error = event.worker.error
+            self.query_one("#person-tag-chart-status", Static).update(
+                f"Tag graph generation failed: {error!r}"
+            )
+            self.notify(
+                f"Tag graph generation failed: {error!r}",
+                title="Tag graph generation failed",
+                severity="error",
+                timeout=10,
+            )
+        else:
+            self.query_one("#person-tag-chart-status", Static).update(
+                "Tag graph generation was cancelled."
+            )
+            self.notify(
+                "Tag graph generation was cancelled.",
+                title="Tag graph generation cancelled",
+                severity="warning",
+            )
+
+    @on(Button.Pressed, "#generate-tag-graph")
+    def generate_tag_graph(self) -> None:
+        if self._loading or self._all_data is None:
+            return
+
+        button = self.query_one("#generate-tag-graph", Button)
+        button.disabled = True
+        button.label = "Generating graph..."
+        self.query_one("#tag-chart-status", Static).update("Generating tag graph...")
+        self.run_worker(
+            self._create_tag_graph,
+            name="tag_graph",
+            thread=True,
+            exclusive=True,
+            exit_on_error=False,
         )

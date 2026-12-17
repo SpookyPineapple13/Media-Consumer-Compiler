@@ -1,5 +1,5 @@
 from app import ProjectApp
-from compilers import Person, AllData
+from compilers import Person, AllData, GraphRepresentative
 
 import pandas as pd
 
@@ -37,8 +37,10 @@ def load_all(peeps : list[Person]) -> AllData:
 
 
 if __name__ == "__main__":
+    grapher = GraphRepresentative()
     ProjectApp(
          load_people=load_people, 
          load_all=load_all,
-         load_responses=load_responses
+         load_responses=load_responses,
+         grapher = grapher
     ).run()
