@@ -112,15 +112,3 @@ class Person:
             return DataFrame()
 
         return concat(frames, ignore_index=True, sort=False)
-
-
-
-def make_csv(peeps):
-    dict_list = [vars(u) for u in peeps]
-
-    if dict_list:
-        fieldnames = dict_list[0].keys()
-        with open("data/users.csv", "w", newline="", encoding="utf-8") as f:
-            writer = csv.DictWriter(f, fieldnames=fieldnames)
-            writer.writeheader()
-            writer.writerows(dict_list)
