@@ -1,4 +1,4 @@
-from pandas import DataFrame
+from pandas import DataFrame, concat
 from pathlib import Path
 from .platform_profile import PlatformProfile
 from collections import Counter
@@ -97,12 +97,44 @@ class Person:
         if not (path1.exists() or path2.exists()): return False
         else: return True
 
+    def to_dataframe(self) -> DataFrame:
+        columns = [
+            "email",
+            "platform",
+            "join_timestamp",
+            "watch_threshold",
+            "average_watch_time",
+            "total_video_count",
+            "frequent_tags",
+        ]
+        total_video_count = self.get_total_video_count()
+        frames = []
+
+        for profile in self.profiles:
+            if profile.frame.empty:
+                continue
+
+            frame = profile.frame.copy()
+            frame["email"] = self.email
+            frame["platform"] = profile.platform
+            frame["join_timestamp"] = self.join_ts
+            frame["watch_threshold"] = self.watch_thresholdd
+            frame["average_watch_time"] = self.average_watch_time
+            frame["total_video_count"] = total_video_count
+            frame["frequent_tags"] = [self.frequent_tags] * len(frame)
+            frames.append(frame)
+
+        if not frames:
+            return DataFrame(columns=columns)
+
+        return concat(frames, ignore_index=True, sort=False)
+
 def make_csv(peeps):
     dict_list = [vars(u) for u in peeps]
 
     if dict_list:
         fieldnames = dict_list[0].keys()
-        with open("users.csv", "w", newline="", encoding="utf-8") as f:
+        with open("data/users.csv", "w", newline="", encoding="utf-8") as f:
             writer = csv.DictWriter(f, fieldnames=fieldnames)
             writer.writeheader()
             writer.writerows(dict_list)

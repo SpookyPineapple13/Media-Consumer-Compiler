@@ -1,4 +1,4 @@
-from pandas import DataFrame
+from pandas import DataFrame, concat
 from pathlib import Path
 from .platform_profile import PlatformProfile
 from .person import Person
@@ -33,3 +33,12 @@ class AllData:
         top_tags = counter.most_common(5)
         
         return top_tags
+
+    def to_dataframe(self) -> DataFrame:
+        frames: list[DataFrame] = [
+            person.to_dataframe() for person in self.peeps
+        ]
+        if not frames:
+            return DataFrame()
+
+        return concat(frames, ignore_index=True, sort=False)
