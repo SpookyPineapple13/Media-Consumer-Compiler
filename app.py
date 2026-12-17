@@ -24,7 +24,15 @@ from textual.widgets import (
 STATISTICS_PRODUCTION_MARKDOWN = """## Production
 
 Total videos: Vertical size of the dataframe  
-Watch time: Average of the entire watch_time column  
+Average Watch time: Average of the entire watch_time column  
+Watch time:
+* itterates through each row (video)
+* if there is a next row (i+1), deltatime = current video timestamp - next video timestamp 
+* if deltatime > 10 minutes -> ignore video as possibly left on repeat accidentallys
+Watched: Deltawatch time (from Watch time) is > or = the user's provided watch_threshold
+* Example: Watched for 4 seconds, Threshold is 3
+* 3 is not > 4
+* Video was not watched
 Frequent tags: 
 * sklearn package -> identifies key words "tags"
 * collection.Counter package -> identifies frequencies (top 10 are selected by default)
@@ -32,8 +40,12 @@ Frequent tags:
 """
 
 ALL_DATA_DOCUMENTATION_MARKDOWN = """## All Data Notes
+Almost all data is averaged from the averages in the each Person's data objects
 
-Add aggregate-data documentation here.
+**consent** column is ommited? 
+Only those who responded "Yes" to data consent are shown. Anyone who did not consent were 
+removed from the data set, and were NOT used in the calculation of average watch time or tag
+frequencies.
 """
 
 if TYPE_CHECKING:
