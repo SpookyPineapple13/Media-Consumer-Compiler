@@ -98,16 +98,7 @@ class Person:
         else: return True
 
     def to_dataframe(self) -> DataFrame:
-        columns = [
-            "email",
-            "platform",
-            "join_timestamp",
-            "watch_threshold",
-            "average_watch_time",
-            "total_video_count",
-            "frequent_tags",
-        ]
-        total_video_count = self.get_total_video_count()
+        """Returns """
         frames = []
 
         for profile in self.profiles:
@@ -115,19 +106,14 @@ class Person:
                 continue
 
             frame = profile.frame.copy()
-            frame["email"] = self.email
-            frame["platform"] = profile.platform
-            frame["join_timestamp"] = self.join_ts
-            frame["watch_threshold"] = self.watch_thresholdd
-            frame["average_watch_time"] = self.average_watch_time
-            frame["total_video_count"] = total_video_count
-            frame["frequent_tags"] = [self.frequent_tags] * len(frame)
             frames.append(frame)
 
         if not frames:
-            return DataFrame(columns=columns)
+            return DataFrame()
 
         return concat(frames, ignore_index=True, sort=False)
+
+
 
 def make_csv(peeps):
     dict_list = [vars(u) for u in peeps]

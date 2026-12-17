@@ -9,6 +9,7 @@ from textual.worker import Worker, WorkerState
 from textual.widgets import (
     Button,
     Collapsible,
+    DataTable,
     Footer,
     Header,
     Markdown,
@@ -36,6 +37,7 @@ Add aggregate-data documentation here.
 """
 
 if TYPE_CHECKING:
+    from pandas import DataFrame
     from compilers import AllData, Person
 
 
@@ -61,8 +63,13 @@ class ProjectApp(App):
     }
 
     #statistics-output {
-        height: 1fr;
+        height: auto;
         margin-top: 1;
+    }
+
+    #person-data-table {
+        height: 1fr;
+        min-height: 8;
     }
 
     #all-data-content {
@@ -71,7 +78,12 @@ class ProjectApp(App):
     }
 
     #all-data-output {
+        height: auto;
+    }
+
+    #all-data-table {
         height: 1fr;
+        min-height: 8;
     }
     """
 
@@ -96,7 +108,7 @@ class ProjectApp(App):
                     yield Button("Load data", id="load-data", variant="primary")
                     yield RichLog(id="terminal", wrap=True, markup=False)
             with TabPane("Statistics", id="statistics"):
-                with Vertical(id="statistics-content"):
+                with VerticalScroll(id="statistics-content"):
                     yield Select(
                         [],
                         prompt="Load data to choose a person",
@@ -104,6 +116,12 @@ class ProjectApp(App):
                         disabled=True,
                     )
                     yield Static("Person statistics will appear here.", id="statistics-output")
+                    yield Button(
+                        "View selected person's DataFrame",
+                        id="show-person-data",
+                        disabled=True,
+                    )
+                    yield DataTable(id="person-data-table", zebra_stripes=True)
                     with Collapsible(
                         title="Person Data documentation",
                         collapsed=True,
@@ -116,6 +134,7 @@ class ProjectApp(App):
             with TabPane("All Data", id="all-data"):
                 with Vertical(id="all-data-content"):
                     yield Static("Aggregate data will appear here.", id="all-data-output")
+                    yield DataTable(id="all-data-table", zebra_stripes=True)
                     with Collapsible(
                         title="All Data documentation",
                         collapsed=True,
@@ -167,6 +186,8 @@ class ProjectApp(App):
                 [(person.email, index) for index, person in enumerate(self._people)]
             )
             select.disabled = not self._people
+            self.query_one("#show-person-data", Button).disabled = True
+            self.query_one("#person-data-table", DataTable).clear(columns=True)
             self._show_all_data(self._all_data)
             terminal.write(f"Finished creating {len(self._people)} people.")
             self.notify(
@@ -219,12 +240,35 @@ class ProjectApp(App):
             f"Top tags:\n{top_tags}\n"
             f"People list:\n{people}"
         )
+        self._populate_data_table(
+            self.query_one("#all-data-table", DataTable),
+            data.to_dataframe(),
+        )
+
+    def _populate_data_table(self, table: DataTable, frame: DataFrame) -> None:
+        table.clear(columns=True)
+        if not len(frame.columns):
+            table.add_column("Data")
+            table.add_row("No rows to display")
+            return
+
+        for index, column in enumerate(frame.columns):
+            table.add_column(str(column), key=f"column-{index}")
+
+        if frame.empty:
+            table.add_row("No rows to display", *("" for _ in frame.columns[1:]))
+            return
+
+        for row in frame.itertuples(index=False, name=None):
+            table.add_row(*(str(value) if value is not None else "" for value in row))
 
     @on(Select.Changed, "#person-select")
     def show_person_statistics(self, event: Select.Changed) -> None:
         if self._loading or not isinstance(event.value, int):
             return
 
+        self.query_one("#show-person-data", Button).disabled = False
+        self.query_one("#person-data-table", DataTable).clear(columns=True)
         person = self._people[event.value]
         average_watch_time = person.average_watch_time
         average_text = (
@@ -255,4 +299,18 @@ class ProjectApp(App):
             f"Total videos: {person.get_total_video_count()}\n"
             f"Frequent tags: {frequent_tags_text}\n"
             f"Tags shared with others:\n{shared_tags_text}"
+        )
+
+    @on(Button.Pressed, "#show-person-data")
+    def show_selected_person_dataframe(self) -> None:
+        if self._loading:
+            return
+
+        selected = self.query_one("#person-select", Select).value
+        if not isinstance(selected, int) or not 0 <= selected < len(self._people):
+            return
+
+        self._populate_data_table(
+            self.query_one("#person-data-table", DataTable),
+            self._people[selected].to_dataframe(),
         )
