@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Callable
 
 from textual import on
 from textual.app import App, ComposeResult
-from textual.containers import Vertical
+from textual.containers import Vertical, VerticalScroll
 from textual.worker import Worker, WorkerState
 from textual.widgets import (
     Button,
@@ -22,7 +22,12 @@ from textual.widgets import (
 # Edit these Markdown blocks to customize the in-app documentation.
 STATISTICS_PRODUCTION_MARKDOWN = """## Production
 
-Add production documentation here.
+Total videos: Vertical size of the dataframe  
+Watch time: Average of the entire watch_time column  
+Frequent tags: 
+* sklearn package -> identifies key words "tags"
+* collection.Counter package -> identifies frequencies (top 10 are selected by default)
+* shared tags -> direct comparisions
 """
 
 ALL_DATA_DOCUMENTATION_MARKDOWN = """## All Data Notes
@@ -98,11 +103,16 @@ class ProjectApp(App):
                         id="person-select",
                         disabled=True,
                     )
-                    yield Markdown(
-                        STATISTICS_PRODUCTION_MARKDOWN,
-                        id="statistics-production-documentation",
-                    )
                     yield Static("Person statistics will appear here.", id="statistics-output")
+                    with Collapsible(
+                        title="Person Data documentation",
+                        collapsed=True,
+                        id="person-data-documentation-group",
+                    ):
+                        yield Markdown(
+                            STATISTICS_PRODUCTION_MARKDOWN,
+                            id="statistics-production-documentation",
+                        )
             with TabPane("All Data", id="all-data"):
                 with Vertical(id="all-data-content"):
                     yield Static("Aggregate data will appear here.", id="all-data-output")
