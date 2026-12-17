@@ -21,15 +21,16 @@ class Person:
         self.frequent_tags = self._get_top_tags()
         
     def get_shared_tags(self, other):
-        shared_tags = {}
+        if not self.frequent_tags or not other.frequent_tags:
+            return {}
 
-        for tag in other.frequent_tags:
-            if tag in self.frequent_tags:
-                if not other.email in shared_tags.keys(): 
-                    shared_tags[other.email] = []
-                shared_tags[other.email].append(tag[0])
-
-        return shared_tags
+        other_tag_names = {tag for tag, _ in other.frequent_tags}
+        shared = [
+            tag
+            for tag, _ in self.frequent_tags
+            if tag in other_tag_names
+        ]
+        return {other.email: shared} if shared else {}
 
     def get_conditional_probability(self, other):
         shared_tags = self.get_shared_tags(other)
@@ -78,16 +79,16 @@ class Person:
     def _get_top_tags(self):
         if not self.profiles: return None
 
-        all_tags : list[str] = []
+        counter : Counter[str] = Counter()
         for profile in self.profiles:
-            for tag in profile.get_frequent_tags(): # add tag counts accordingly
-                all_tags.append(tag)
+            for row in profile.frame["tags"].dropna().astype(str):
+                counter.update(
+                    tag.strip()
+                    for tag in row.split(",")
+                    if tag.strip()
+                )
 
-        # recount most frequent tags
-        counter = Counter(all_tags)
-        freq_tags = counter.most_common(10)
-
-        return freq_tags
+        return counter.most_common(10)
 
 
     def _data_exists(self, email) -> bool:
