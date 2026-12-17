@@ -91,10 +91,12 @@ class ProjectApp(App):
         self,
         load_people: Callable[[], list[Person]],
         load_all: Callable[[list[Person]], AllData],
+        load_responses: Callable
     ) -> None:
         super().__init__()
         self._load_people = load_people
         self._load_all = load_all
+        self._load_responses = load_responses
         self._people: list[Person] = []
         self._all_data: AllData | None = None
         self._loading = False
@@ -242,7 +244,8 @@ class ProjectApp(App):
         )
         self._populate_data_table(
             self.query_one("#all-data-table", DataTable),
-            data.to_dataframe(),
+            self._load_responses()
+            #data.to_dataframe(),
         )
 
     def _populate_data_table(self, table: DataTable, frame: DataFrame) -> None:

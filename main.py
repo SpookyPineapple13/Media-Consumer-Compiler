@@ -4,6 +4,10 @@ from compilers.person import make_csv
 
 import pandas as pd
 
+def load_responses():
+    responses = pd.read_csv("data/responses.csv")
+    clean_responses(responses)
+    return responses
 
 def clean_responses(raw : pd.DataFrame):
     raw.columns = ["timestamp", 
@@ -22,8 +26,7 @@ def create_people(responses : pd.DataFrame) -> list[Person]:
     return people
 
 def load_people() -> list[Person]:
-    responses = pd.read_csv("data/responses.csv")
-    clean_responses(responses)
+    responses = load_responses()
     return create_people(responses)
 
 def load_all(peeps : list[Person]) -> AllData:
@@ -33,4 +36,8 @@ def load_all(peeps : list[Person]) -> AllData:
 
 
 if __name__ == "__main__":
-    ProjectApp(load_people=load_people, load_all=load_all).run()
+    ProjectApp(
+         load_people=load_people, 
+         load_all=load_all,
+         load_responses=load_responses
+    ).run()
