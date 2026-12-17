@@ -245,7 +245,6 @@ class ProjectApp(App):
         self._populate_data_table(
             self.query_one("#all-data-table", DataTable),
             self._load_responses()
-            #data.to_dataframe(),
         )
 
     def _populate_data_table(self, table: DataTable, frame: DataFrame) -> None:
