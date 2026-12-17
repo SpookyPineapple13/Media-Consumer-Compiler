@@ -1,7 +1,8 @@
 import io
+from typing import Iterable
+
 from PIL import Image as PILImage
 import plotly.express as px
-from typing import Iterable
 from compilers import *
 
 class GraphRepresentative:

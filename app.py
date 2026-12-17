@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from functools import partial
 from typing import TYPE_CHECKING, Callable
 from compilers import GraphRepresentative
 
@@ -487,8 +488,7 @@ class ProjectApp(App):
             f"Generating tag distribution for {person.email}..."
         )
         self.run_worker(
-            self._create_person_tag_graph,
-            selected,
+            partial(self._create_person_tag_graph, selected),
             name="person_tag_graph",
             group="person_tag_graph",
             thread=True,
