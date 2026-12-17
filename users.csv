@@ -1,3 +1,0 @@
-valid,email,watch_thresholdd,join_ts,platforms,profiles,average_watch_time,frequent_tags
-True,ewm2901@iolani.org,3,12/3/2026 13:22:59,"['TikTok', 'Instagram', 'Youtube']",[<compilers.platform_profile.PlatformProfile object at 0x10b1a34d0>],69.125,"[('fyp', 1), ('love', 1), ('friday', 1), ('dump', 1), ('guys', 1), ('funny', 1), ('day', 1), ('black friday', 1), ('black', 1), ('pov', 1)]"
-True,cja2901@iolani.org,2,12/15/2026 22:29:21,['Youtube'],[<compilers.platform_profile.PlatformProfile object at 0x109f7fe10>],45.984235443037974,"[('undertale', 1), ('diemarchive', 1), ('real', 1), ('time', 1), ('roblox', 1), ('ve', 1), ('funny', 1), ('sketch comedy', 1), ('sketch', 1), ('world record', 1)]"
