@@ -5,7 +5,7 @@ import pandas as pd
 
 def load_responses():
     responses = pd.read_csv("data/responses.csv")
-    clean_responses(responses)
+    responses = clean_responses(responses)
     return responses
 
 def clean_responses(raw : pd.DataFrame):
@@ -13,7 +13,10 @@ def clean_responses(raw : pd.DataFrame):
                    "email", 
                    "platforms", 
                    "watch_threshold", 
-                   "consent"]
+                   "consent"
+                   ]
+    new = raw[raw["consent"] == "Yes"]
+    return new
 
 def create_people(responses : pd.DataFrame) -> list[Person]:
     people = []
