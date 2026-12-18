@@ -52,7 +52,33 @@ frequencies.
 """
 
 OTHER_DOCUMENTATION_MARKDOWN = """## Other Documentation Notes
+## Documentation Links
 
+Project Overview: https://docs.google.com/document/d/1NlsM4OsVCrmihV--aI8rDtQB4HUuMkyN108wWQmXJAo/edit?tab=t.0   
+
+Source Code: https://github.com/SpookyPineapple13/Media-Consumer-Compiler  
+
+## Reflection
+My Question: What are the media trends of the people around me (At Iolani)?  
+Answer: We are unhinged. Content related to Roblox and anything "Funny" were most frequently watched based off of content tags.  
+
+It also seems that people are inclined to watch a video for up to 3 seconds before skipping it, which defied my expectations, but proved consistent throughout the data. 
+
+#### Lesson Learned
+
+##### Data Collection
+The Google Form approach I took to collecting data was effective for the All Data set, but lacked consistency and urgency for collecting the actual Watch Histories for the Person Data sets, resulting in me only being able to use my data along with two others.  
+
+It is also noteworthy that I was only able to collect data from females in my grade, so the demographic shrank from 10 iolani students to 3 iolani sophmores, two of which were girls. Collecting from male individuals may introduce other tags that were not present at all in the data set(ie. sports, cars, deep fried memes).
+
+It also makes sense that Thanksgiving tags were 12.5% prominent in the data set, as the scope consisted of November data. 
+
+Time constraint == Use more efficient data collection methods
+
+##### Data Processing
+External libraries were relied on heavily for tag identification, as the export services for Instagram and Youtube did not always have consistent exposure of content tags. Sklearn was invaluable for this project, but bloated size and runtime considerably.  
+
+Vague Data == Double check availability == Less reliance on external modules
 """
 
 if TYPE_CHECKING:
@@ -215,10 +241,11 @@ class ProjectApp(App):
                             id="all-data-documentation",
                         )
             with TabPane("Other", id="empty"):
-                yield Markdown(
-                    OTHER_DOCUMENTATION_MARKDOWN,
-                    id="all-data-documentation"
-                )
+                with VerticalScroll():
+                    yield Markdown(
+                        OTHER_DOCUMENTATION_MARKDOWN,
+                        id="all-data-documentation"
+                    )
         yield Footer()
 
     @on(Button.Pressed, "#load-data")
